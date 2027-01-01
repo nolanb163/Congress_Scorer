@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import math
 import re
 import time
 import unicodedata
@@ -9,14 +10,17 @@ import xml.etree.ElementTree as ET
 import zipfile
 from urllib.parse import urlencode, urljoin
 
+from .fetch import is_zip, write_safely
+
 STAGE_NAMES = {"requested": "Requested", "included_in_house_bill": "In a House bill", "funded": "Funded"}
+FIRST_REQUEST = "2021-01-04"     # requests for fiscal year 2022, the earliest GAO covers, were made in 2021
 
 
 def load(fetcher, cfg, members, today):
     """Every source here is optional: a failure is reported on the site and the rest still updates."""
     projects, spending = {}, {}
     for name, step in (("project requests", lambda: requests(fetcher, cfg, members, projects)),
-                       ("funded projects", lambda: funded(fetcher, cfg, members, projects)),
+                       ("funded projects", lambda: funded(fetcher, cfg, members, projects, today)),
                        ("district grants", lambda: spending.update(grants(fetcher, cfg, today)))):
         try:
             step()
@@ -47,25 +51,43 @@ def requests(fetcher, cfg, members, projects):
                         time.sleep(0.6)     # the service allows 120 requests a minute
             if not rows:
                 raise ValueError("the service returned no records")
-            path.write_text(json.dumps(rows))
+            write_safely(path, json.dumps(rows))
         except Exception as e:
             if not path.exists():
                 raise
             fetcher.warn(f"project requests not refreshed, using the last copy: {e}")
     fetcher.dates["project requests"] = time.strftime("%Y-%m-%d", time.gmtime(path.stat().st_mtime))
+    bad = 0
     for r in json.loads(path.read_text()):
-        ids = [i for i in r.get("member_ids") or [] if i in members]
+        try:
+            ids, project = read_request(r)
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            bad += 1
+            continue
         for pid in ids:
-            projects.setdefault(pid, []).append({
-                "stage": r["stage"], "year": r["fiscal_year"], "amount": r.get("amount_usd"),
-                "title": r.get("project_name") or r.get("purpose") or "Untitled project",
-                "recipient": r.get("recipient_name") or "", "shared": len(r["member_ids"]) > 1,
-                "url": r.get("source_url") or r.get("detail_url") or ""})
+            if pid in members:
+                projects.setdefault(pid, []).append(dict(project))
+    if bad:
+        fetcher.warn(f"{bad} project requests were in an unexpected form and were skipped")
+
+
+def read_request(r):
+    """One record in the form the site uses, or an error if it is not in the documented format."""
+    ids, amount = r.get("member_ids") or [], r.get("amount_usd")
+    if r["stage"] not in STAGE_NAMES or not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise ValueError("unknown stage or member list")
+    amount = None if amount is None else float(amount)
+    if amount is not None and not math.isfinite(amount):
+        raise ValueError("amount is not a number")
+    return ids, {"stage": r["stage"], "year": int(r["fiscal_year"]), "amount": amount,
+                 "title": str(r.get("project_name") or r.get("purpose") or "Untitled project"),
+                 "recipient": str(r.get("recipient_name") or ""), "shared": len(ids) > 1,
+                 "url": str(r.get("source_url") or r.get("detail_url") or "")}
 
 
 # --- Funded projects (GAO spreadsheet) ---------------------------------------------------------
 
-def funded(fetcher, cfg, members, projects):
+def funded(fetcher, cfg, members, projects, today):
     manual = [p for p in sorted((cfg["data_dir"] / "manual").glob("*")) if p.suffix.lower() in
               (".xlsx", ".csv", ".zip")]
     if manual:
@@ -79,14 +101,19 @@ def funded(fetcher, cfg, members, projects):
                                page.read_text(errors="replace"), re.I)
             if found:
                 url = urljoin(cfg["sources"]["funded_projects_page"], found[0]).replace(" ", "%20")
-        except Exception:
-            pass
-        files = [fetcher.file(url, "funded projects", max_age_days=7)]
-    index = name_index(members)
+        except Exception as e:
+            fetcher.warn(f"could not look for a newer funded projects file: {e}")
+        try:
+            files = [fetcher.file(url, "funded projects", max_age_days=7, check=is_zip)]
+        except Exception as e:
+            raise ValueError(f"{e}. Download the file by hand and put it in data/manual (see the README)")
+    base = cfg["sources"]["legislators"]
+    index = name_index([p for part in ("current", "historical")
+                        for p in fetcher.json(f"{base}legislators-{part}.json", "members", max_age_days=1)], today)
     total = matched = 0
     for f in files:
         for rows in tables(f.read_bytes(), f.name):
-            t, m = read_projects(rows, index, projects)
+            t, m = read_projects(rows, index, members, projects)
             total, matched = total + t, matched + m
     if not total:
         raise ValueError("no project table recognised in the GAO file")
@@ -138,16 +165,29 @@ def plain(s):
     return re.sub(r"[^a-z]+", " ", s).strip()
 
 
-def name_index(members):
-    """'last name + state' -> members. Shared names stay ambiguous and are never guessed."""
+def name_index(people, today):
+    """'last name + state' -> everyone with that name who served since GAO's records began.
+
+    It includes people too early for the rest of the site. Without them, a departed member's
+    projects would look like a clear match for a newer member with the same name.
+    """
     index = {}
-    for m in members.values():
-        for s in m["served"].values():
-            index.setdefault((plain(m["last"]), s["state"].lower()), {}).setdefault(m["id"], set()).add(s["chamber"])
+    for p in people:
+        for t in p["terms"]:
+            if p["id"].get("bioguide") and t["end"] > FIRST_REQUEST:
+                index.setdefault((plain(p["name"]["last"]), t["state"].lower()), []).append(
+                    (p["id"]["bioguide"], "Senate" if t["type"] == "sen" else "House",
+                     t["start"], min(t["end"], today.isoformat())))
     return index
 
 
-def find_members(cell, index, chamber):
+def find_members(cell, index, chamber, year=None):
+    """Members named in a cell. Shared names stay ambiguous and are never guessed.
+
+    Projects for a fiscal year are requested during the calendar year before it, so only people
+    in office then can match. With no year, anyone since the records began can.
+    """
+    first, last = (f"{year - 1}-01-04", f"{year - 1}-12-31") if year else (FIRST_REQUEST, "9999")
     found = set()
     for part in re.split(r"[;,\n/&]|\band\b", cell):
         words = plain(part).split()
@@ -157,14 +197,15 @@ def find_members(cell, index, chamber):
             for j in range(i):
                 hits = index.get((" ".join(words[j:i]), words[i]))
                 if hits:
-                    ids = [p for p, c in hits.items() if not chamber or chamber in c]
+                    ids = {p for p, c, start, end in hits
+                           if (not chamber or c == chamber) and start <= last and end >= first}
                     if len(ids) == 1:
-                        found.add(ids[0])
+                        found |= ids
                     break
     return found
 
 
-def read_projects(rows, index, projects):
+def read_projects(rows, index, members, projects):
     head = next((i for i, r in enumerate(rows[:40]) if sum(bool(c) for c in r) >= 4 and
                  any(re.search(r"member|request(o|e)r|senat", c, re.I) for c in r) and
                  any(re.search(r"amount|fund|appropriat", c, re.I) for c in r)), None)
@@ -198,16 +239,17 @@ def read_projects(rows, index, projects):
         if not value > 0:
             continue
         total += 1
+        fy = re.search(r"20\d\d", get(year))
+        fy = int(fy.group()) if fy else None
         ids = set()
         for i in people:
             chamber = "Senate" if "senat" in names[i] else "House" if "house" in names[i] else None
-            ids |= find_members(get(i), index, chamber)
-        fy = re.search(r"20\d\d", get(year))
+            ids |= find_members(get(i), index, chamber, fy)
         requesters = sum(len([x for x in re.split(r"[;,\n]", get(i)) if x.strip()]) for i in people)
-        for pid in ids:
+        for pid in ids & members.keys():
             matched += 1
             projects.setdefault(pid, []).append({
-                "stage": "funded", "year": int(fy.group()) if fy else None, "amount": value,
+                "stage": "funded", "year": fy, "amount": value,
                 "title": get(title) or "Untitled project", "recipient": get(who),
                 "shared": len(ids) > 1 or requesters > 1, "url": "https://www.gao.gov/tracking-funds"})
     return total, matched

@@ -3,7 +3,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .fetch import NotFound
+from .fetch import NotFound, is_zip
 
 # Only these can become law. Simple and concurrent resolutions cannot, so they are not counted.
 TYPES = ("hr", "s", "hjres", "sjres")
@@ -15,10 +15,18 @@ STAGES = ["Introduced", "Past committee", "Passed one chamber", "Passed both cha
 
 REPORTED_CODES = {"5000", "14000", "H12200"}
 LAW_CODES = {"36000", "E40000"}
+# Bills that name a place or honor someone. Checked against every title from the 118th and 119th.
+# "Designate the clinic in X as the Y" counts. "Designate X as a wilderness area" does not.
 CEREMONIAL = re.compile(
-    r"designate[sd]? the (facility|building|federal building|united states courthouse|.*clinic)"
-    r"|post office( building)?\b.*\b(act|designat)|commemorative coin|congressional gold medal"
-    r"|to (re)?name the|naming the|\brename\b.*\b(clinic|center|building|post office)", re.I)
+    r"\b(?:re)?(?:designat(?:e|es|ing)|nam(?:e|es|ing)) (?:the|a|an) (?:[^.;]{0,200}? )?"
+    r"(?:facility|facilities|building|courthouse|clinic|center|hospital|post office|annex|bridge|highway|route \d+"
+    r"|interstate|playground|trail|library|airport|station|cemetery|memorial|park|forest|wilderness|refuge"
+    r"|laboratory|plaza|auditorium|room)"
+    r"\b[^;]*?,? as (?:the )?(?:[\"'\u201c\u2018]|(?-i:[A-Z]))"
+    r"|\bto (?:re)?name the (?:department of veterans affairs\b.*\bclinic\b|[^;]*[\"\u201c])"
+    r"|\bpost office(?: building)?(?: (?:re)?(?:designation|naming))? act\b"
+    r"|\b(?:va|veterans affairs|outpatient) clinic act\b"
+    r"|commemorative coin|congressional gold medal", re.I)
 
 
 def text(node, path):
@@ -105,7 +113,7 @@ def load(fetcher, cfg, congresses, newest):
             url = cfg["sources"]["bills"].format(congress=n, type=kind)
             try:
                 # Older Congresses are finished, so weekly checks are plenty.
-                path = fetcher.file(url, "bills", max_age_days=0 if n >= newest - 1 else 7)
+                path = fetcher.file(url, "bills", max_age_days=0 if n >= newest - 1 else 7, check=is_zip)
             except NotFound:
                 if n == newest:
                     print(f"  no {kind} file yet for Congress {n}")

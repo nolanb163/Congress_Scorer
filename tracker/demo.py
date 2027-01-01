@@ -29,10 +29,11 @@ def people():
         if i % 8 in (1, 4):
             party = "Democrat" if party == "Republican" else "Republican"
         term = {"type": "sen" if senate else "rep", "state": state, "party": party, "url": "https://example.com/",
-                "start": "2023-01-03", "end": "2029-01-03" if senate else "2025-01-03"}
+                "start": "2021-01-03", "end": "2027-01-03" if senate else "2023-01-03"}
         if not senate:
             term["district"] = 0 if state in ("AK", "VT") else 1 + i // 4
-        terms = [term] if senate else [term, {**term, "start": "2025-01-03", "end": "2027-01-03"}]
+        terms = [term] if senate else [term, {**term, "start": "2023-01-03", "end": "2025-01-03"},
+                                           {**term, "start": "2025-01-03", "end": "2027-01-03"}]
         if i == 47:
             terms = [{**term, "start": "2026-05-12", "end": "2027-01-03"}]
         first, last = FIRST[(i * 7) % 20], LAST[i % 20] + ("" if i < 20 else "-" + LAST[(i * 3) % 20])
@@ -155,7 +156,10 @@ def responder(folks):
         if "tracking-funds" in url:
             return b"<html></html>", {}
         if "GAO_Tracking" in url:
-            return gao_csv(folks), {}
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("sample.csv", gao_csv(folks))
+            return buf.getvalue(), {}
         raise NotFound(url)
     return request
 
@@ -169,7 +173,7 @@ def build_demo(cfg):
     fetch.Fetcher.request = lambda self, *a, **k: answer(*a, **k)
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            demo_cfg = {**cfg, "data_dir": Path(tmp), "congresses_to_show": 2,
+            demo_cfg = {**cfg, "data_dir": Path(tmp), "saved_roles_dir": Path(tmp) / "none", "congresses_to_show": 2,
                         "site_dir": cfg["site_dir"].parent / "demo-site"}
             result = update(demo_cfg, today=TODAY, demo=True)
         print(f"Sample site written to {demo_cfg['site_dir']}")

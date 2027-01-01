@@ -61,12 +61,12 @@ Edit `config.json`:
 ## Local project sources
 
 - **Requests:** the POPVOX service, a beta that covers fiscal year 2027. Its House records are incomplete.
-- **Funded projects:** GAO's spreadsheet, covering fiscal years 2022 to 2024. The importer finds columns by their headings. If "funded projects not updated" appears on the site, download the file from <https://www.gao.gov/tracking-funds> and put it in `data/manual`. In Docker: `docker compose cp FILE updater:/app/data/manual/`.
+- **Funded projects:** GAO's spreadsheet, covering fiscal years 2022 to 2024. The importer finds columns by their headings. GAO may refuse automatic downloads, and did when this was tested. If "funded projects not updated" appears on the site, download the file in your browser from <https://www.gao.gov/tracking-funds> and put it in `data/manual`. On GitHub, commit it there. In Docker: `docker compose cp FILE updater:/app/data/manual/`. A file in that folder is always used in place of a download, so replace it when GAO posts a newer one.
 
 ## Votes and committee roles
 
 - **Floor votes** come from Voteview, an academic project at UCLA that updates as votes happen.
-- **Committee roles** are saved in `data/snapshots` each time the site updates, because the source lists only today's. Keep that folder. Past Congresses have no roles unless the site was running then.
+- **Committee roles** are saved in `data/snapshots` each time the site updates, because the source lists only today's. Keep that folder. Past Congresses have no roles unless the site was running then. Docker images include the files that are in `data/snapshots` when you build, and use them if the server has none.
 
 ## Tests
 

@@ -8,7 +8,7 @@ import time
 
 from . import activity, bills, config, local, members, metrics
 from .build import Site
-from .fetch import Fetcher
+from .fetch import Fetcher, write_safely
 
 
 def update(cfg, today=None, demo=False):
@@ -20,7 +20,7 @@ def update(cfg, today=None, demo=False):
     people = members.load(fetcher, cfg, congresses, today)
     print("Reading bills", flush=True)
     found = bills.load(fetcher, cfg, congresses, newest)
-    check(cfg, people, found, demo)
+    check(cfg, people, found, congresses, demo)
     print("Reading floor votes", flush=True)
     activity.load(fetcher, cfg, people, congresses, newest)
     print("Reading local projects", flush=True)
@@ -39,20 +39,24 @@ def tally(found):
     return out
 
 
-def check(cfg, people, found, demo):
+def check(cfg, people, found, congresses, demo):
     """Refuse to replace a good site with an obviously broken download."""
     if not demo and (len(people) < 500 or len(found) < 1000):
         raise SystemExit(f"Only {len(people)} members and {len(found)} bills arrived. Keeping the existing site.")
     path = cfg["data_dir"] / "cache" / "last.json"
-    if path.exists():
-        now = tally(found)
-        for n, before in json.loads(path.read_text()).items():
-            if n in now and now[n] < 0.9 * before:
-                raise SystemExit(f"Congress {n} fell from {before} bills to {now[n]}. Keeping the existing site.")
+    try:
+        last = json.loads(path.read_text()) if path.exists() else {}
+    except ValueError:
+        last = {}           # damaged by an interrupted run; the next good run replaces it
+    now = tally(found)
+    for n in map(str, congresses):
+        before, count = last.get(n, 0), now.get(n, 0)
+        if count < 0.9 * before:
+            raise SystemExit(f"Congress {n} fell from {before} bills to {count}. Keeping the existing site.")
 
 
 def remember(cfg, found):
-    (cfg["data_dir"] / "cache" / "last.json").write_text(json.dumps(tally(found)))
+    write_safely(cfg["data_dir"] / "cache" / "last.json", json.dumps(tally(found)))
 
 
 def run_daily(cfg):

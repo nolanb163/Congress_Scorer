@@ -14,17 +14,14 @@ A nonpartisan website tracking how effective politicians are: bills written, bil
 
 ## Where things stand
 
-The code is complete and 8 tests pass, but **only on invented sample data. It has never run against the real sources**, because the build environment blocked those sites. Nothing is deployed, there is no git repository yet, and the Docker build and GitHub workflow have never been run.
+The code is complete, 21 tests pass, and a full update against the real sources worked on 1 January 2027 (640 members, 34,737 bills, about 7 minutes). Only the GAO funded projects failed, because GAO refused the download. There is a local git repository. Nothing is deployed, and the Docker build and GitHub workflow have never been run.
 
 ## Do this first
 
-**A new Congress begins on 3 January 2027.** The committee source lists only current roles. `add_roles()` saves them to `data/snapshots/committees-119.json` while the 119th is current, then saves nothing for the first 30 days of the 120th. So:
-
-1. Run `python3 -m unittest tests.test_tracker`, then `python3 -m tracker update`.
-2. Confirm `data/snapshots/committees-119.json` exists and commit it. Do not delete that folder.
-3. If the date has passed, that file will not be created. Try recovering the late-2026 version of `committee-membership-current` from the git history of `unitedstates/congress-legislators`. This route is untested.
-4. Work through the checks below and fix what the real data breaks.
-5. Help the owner pick a host and deploy. Ask before creating a repository, pushing or publishing.
+1. **Commit `data/snapshots/committees-119.json` and never delete that folder.** It was saved on 1 January 2027 and cannot be downloaded again from the live source. It is the live list plus the last roles of three members who left in December 2026 (Husted, Gomez, Boebert), taken from the 1 December 2026 version in the git history of `unitedstates/congress-legislators`. The source lists only current roles, and `add_roles()` saves nothing for the first 30 days of a new Congress.
+2. Install Python 3.10 or later and run the tests. The owner's computer had only 3.7, so so far they have passed only through a small compatibility shim.
+3. Download the GAO file by hand into `data/manual` and check that `read_projects()` understands it (see below).
+4. Help the owner pick a host and deploy. Ask before creating a repository, pushing or publishing.
 
 ## Commands
 
@@ -56,23 +53,23 @@ Members and bills are required; if they fail, the run stops and the old site sta
 
 Hosting: GitHub Pages through `.github/workflows/update.yml`, or Docker Compose with Caddy.
 
-## Check against real data
+## Checked against real data on 1 January 2027
 
-| Source | Known | Not confirmed |
+| Source | Confirmed | Not confirmed |
 |---|---|---|
-| Bills (govinfo bulk zips) | Zip naming, and the XML layout from published files | Full-size run time and memory; that stage counts match Congress.gov; that `policyArea/name` is the right tag (the published guide describes `primarySubject`) |
-| Text enacted inside another law | The relationship "Public law contains the text" appears on the enacted bill (H.R. 2388 lists S. 1513) | The wording on the absorbed bill's side. The code accepts any type containing both "public law" and "contain" |
-| Members and committees (unitedstates) | JSON files, titles "Chairman" and "Ranking Member" | Any other titles in use |
-| Floor votes (Voteview) | Column names and vote codes (0 not a member, 9 not voting) | The per-Congress file names `HS119_votes.csv` and `HS119_members.csv`. Only the `HSall` files were seen documented |
-| Project requests (POPVOX, beta) | Endpoint, fields, 200 per page, 120 requests a minute | A full download. HTTP 409 means the snapshot changed and paging must restart; **the code does not handle that yet** |
-| Funded projects (GAO) | Zip address, covers fiscal years 2022 to 2024 | **Column layout. Likeliest thing to break.** Headings are guessed by pattern in `read_projects()`, and names are matched in a form like "Wasserman Schultz FL" |
-| District grants (USAspending) | Endpoint and state results | That district results use `display_name` like "VA-09", and how at-large seats are coded |
+| Bills (govinfo bulk zips) | All 34,737 bills of the 118th and 119th parse; `policyArea/name` is right | That stage counts match Congress.gov |
+| Text enacted inside another law | The absorbed bill says "Contained in public law", the enacted one "Public law contains the text". Found in the 119th only; **the 118th's files have none**, so it shows "n/a" | Other Congresses |
+| Members and committees (unitedstates) | Titles in use: Chair, Chairman, Chairwoman, Ranking Member, Vice Chair, Vice Chairman, Vice Chairwoman, Cochairman, Ex Officio. Three Senate committees call the top minority member Vice Chairman | |
+| Floor votes (Voteview) | `HS119_votes.csv` and `HS119_members.csv` exist and load | |
+| Project requests (POPVOX, beta) | Fields and paging | HTTP 409 means the snapshot changed and paging must restart; **the code does not handle that yet** |
+| Funded projects (GAO) | **GAO answered 403 to the automatic download**, so expect to use `data/manual` | **Column layout. Likeliest thing to break.** Headings are guessed by pattern in `read_projects()` |
+| District grants (USAspending) | `display_name` like "VA-09"; at-large seats are 00, delegates 98 | |
 
 Good spot checks: compare several members of both parties and chambers with their Congress.gov pages, compare total laws with the official count, and look at the unmatched share in the funded projects.
 
 ## The lawmaking score
 
-- Each bill earns points once, for the furthest it got: introduced 0.1, past committee 1, passed a chamber 3, became law 8, enacted inside another law 8. Bills naming a building or honoring someone earn 25%.
+- Each bill earns points once, for the furthest it got: introduced 0.1, past committee 1, passed a chamber 3, became law 8, enacted inside another law 8. Bills naming a place or honoring someone earn 25%, spotted by title pattern (`CEREMONIAL` in `bills.py`). Bills awarding a Medal of Honor to a named person are not caught; the owner has not been asked about those.
 - Cosponsoring a law: 0.05. Leading a full committee: 2. Leading a subcommittee: 1. Only the most senior role counts, and chairs and ranking members earn the same.
 - Each 1% of floor votes missed: -0.1. The Speaker, and anyone with fewer than 50 votes on record, gets the group's typical figure.
 - Members are ranked by points within chamber and majority or minority status, then placed on a scale where 1500 is the middle and 200 is one standard deviation. It is not a true Elo, since there are no head-to-head matches.
@@ -88,7 +85,7 @@ Claude chose the point values. The owner has seen them but has not specifically 
 - **Local projects are shown but not scored.** Coverage is patchy and some members decline to request them on principle. Requested, in a House bill, and funded are never added together.
 - **District grant totals are context only,** not credited to the member.
 - **Cross-party cosponsors are shown but not scored,** because that would favor one style of politics.
-- **Ambiguous names are skipped, never guessed.**
+- **Ambiguous names are skipped, never guessed.** Funded projects are matched only to people in office in the calendar year before the fiscal year, when requests are made.
 - **Every judgment call is explained on the methodology page.** If a rule changes, change that page too.
 
 ## Known limits
@@ -96,7 +93,7 @@ Claude chose the point values. The owner has seen them but has not specifically 
 - Committee leaders benefit twice: role points, plus an easier path for their own bills.
 - Roles are missing for Congresses that ended before the site first ran, including the 118th.
 - Someone who changed chambers mid-Congress is listed under the later one.
-- Majority control is hard-coded through the 119th and counted from the roster after that. An evenly split chamber needs `majority_overrides`.
+- Majority control is hard-coded for the 108th to 119th. After that it is counted from who was in office one year into the Congress, or today if sooner. An evenly split chamber needs `majority_overrides`.
 
 ## Open questions for the owner
 

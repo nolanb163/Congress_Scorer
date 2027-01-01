@@ -14,6 +14,7 @@
     $("headline").textContent = "Of " + t[0].toLocaleString() + " bills introduced, " + t[3].toLocaleString() + " became law";
     box.textContent = "";
     t.forEach(function (v, i) {
+      if (v === null) return;     // not recorded for this Congress
       var d = el("div", "step"), bar = el("i"), s = el("span");
       bar.style.width = Math.max(100 * v / Math.max(t[0], 1), 0.4) + "%";
       s.append(el("b", "", v.toLocaleString()), " " + labels[i]);
@@ -40,7 +41,7 @@
       th.append(a, el("small", "", (r[6] === "S" ? "Senate" : "House") + ", " + where + ", " + r[3] + (r[12] ? ", partial term" : "")));
       tr.append(th);
       tr.append(el("td", "n score-cell", r[13] === null ? "n/a" : r[13]));
-      for (var i = 7; i < 12; i++) tr.append(el("td", i === 8 || i === 9 || i === 11 ? "n more" : "n", r[i]));
+      for (var i = 7; i < 12; i++) tr.append(el("td", i === 8 || i === 9 || i === 11 ? "n more" : "n", r[i] === null ? "n/a" : r[i]));
       body.append(tr);
     });
     $("count").textContent = rows.length

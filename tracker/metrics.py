@@ -45,6 +45,13 @@ def compute(members, bills, projects=None, points=None, min_bills=0):
             s["typical_missed"] = missed.get((n, s["chamber"], s["majority"]))
     if points:
         score(members, bills, projects or {}, points, groups, min_bills)
+    # Some Congresses' files never mark bills enacted inside other laws. That is missing data, not zero.
+    marked = {b["congress"] for b in bills.values() if b["contained"]}
+    for m in members.values():
+        for n, s in m["served"].items():
+            if n not in marked:
+                s["inside"] = None
+                s["peers"] = s["peers"] and {**s["peers"], "inside": None}
 
 
 PARTS = [("became_law", "bills that became law"), ("inside_another_law", "bills passed inside another law"),

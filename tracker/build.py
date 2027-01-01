@@ -47,6 +47,8 @@ def money(v):
 
 
 def num(v):
+    if v is None:
+        return "n/a"
     return f"{v:,.0f}" if float(v).is_integer() else f"{v:,.1f}"
 
 
@@ -123,7 +125,7 @@ class Site:
             mine = [b for b in self.bills.values() if b["congress"] == n]
             totals[n] = [len(mine), sum(b["stage"] >= COMMITTEE for b in mine),
                          sum(b["stage"] >= PASSED for b in mine), sum(b["stage"] == LAW for b in mine),
-                         sum(bool(b["via"]) for b in mine)]
+                         sum(bool(b["via"]) for b in mine) if any(b["contained"] for b in mine) else None]
             rows[n] = [[m["id"], m["name"], m["last"], s["party"], s["state"], s["district"] or 0, s["chamber"][0],
                         s["sponsored"], s["committee"], s["passed"], s["law"], s["inside"], int(s["partial"]), s["score"]]
                        for m in self.members.values() if (s := m["served"].get(n))]
@@ -178,12 +180,12 @@ class Site:
         p = s["peers"]
         group = {True: "majority-party ", False: "minority-party ", None: ""}[s["majority"]]
         group += "senator" if s["chamber"] == "Senate" else "House member"
-        top = max([s[k] for k, _ in ROWS] + ([p[k] for k, _ in ROWS] if p else []) + [1])
+        top = max([s[k] or 0 for k, _ in ROWS] + ([p[k] or 0 for k, _ in ROWS] if p else []) + [1])
         out = [f"<section><h2>{ordinal(n)} Congress, {1787 + 2 * n} to {1789 + 2 * n}</h2>", self.score(s, group)]
         rows = "".join(
             f'<tr><th scope="row">{label}</th><td class="n">{num(s[k])}</td><td class="bar" aria-hidden="true"><div>'
-            f'<i style="width:{100 * s[k] / top:.1f}%"></i>'
-            + (f'<b style="left:{100 * p[k] / top:.1f}%"></b>' if p else "")
+            f'<i style="width:{100 * (s[k] or 0) / top:.1f}%"></i>'
+            + (f'<b style="left:{100 * p[k] / top:.1f}%"></b>' if p and p[k] is not None else "")
             + f'</div></td><td class="n peer">{num(p[k]) if p else "n/a"}</td></tr>' for k, label in ROWS)
         out += [f'<p class="key">Line marks the typical {e(group)}</p>'
                f'<table class="ladder"><thead><tr><th scope="col">Bills</th><th scope="col">This member</th>'
@@ -198,6 +200,8 @@ class Site:
                                  + e("; ".join(r["name"] for r in held)) + ".")
         elif s["roles"] is None:
             facts.append("Committee roles were not on record for this Congress, so they are not part of the score.")
+        if s["inside"] is None:
+            facts.append("The official files do not mark bills passed inside another law for this Congress, so none are counted.")
         if s["speaker"]:
             facts.append("Served as Speaker. By custom the Speaker rarely votes, so attendance is not scored.")
         elif s["votes_held"]:
@@ -306,18 +310,18 @@ class Site:
 <dt>Got past committee</dt><dd>A committee reported it, was discharged from it, or it went on to pass a chamber.</dd>
 <dt>Passed a chamber</dt><dd>The House or the Senate passed it.</dd>
 <dt>Became law</dt><dd>That exact bill was enacted.</dd>
-<dt>Passed inside another law</dt><dd>The Library of Congress found its text in a different bill that was enacted. It is counted separately and never added to "Became law". The Library's matches can miss text that was reworded.</dd></dl></section>
+<dt>Passed inside another law</dt><dd>The Library of Congress found its text in a different bill that was enacted. It is counted separately and never added to "Became law". The Library's matches can miss text that was reworded. Some Congresses' files, including the 118th's, carry no such matches at all. Those show "n/a" instead of zero.</dd></dl></section>
 <section><h2>What "typical" means</h2><p>The median for members of the same chamber who were also in the majority, or also in the minority. Members who served only part of a Congress and non-voting delegates are left out of that figure. It does not adjust for seniority or for being a committee chair, which also matter, so roles are noted on profiles where the record is available.</p></section>
 <section id="score"><h2>The lawmaking score</h2>
-<p>Each bill earns points once, for the furthest it got. Bills that name a building or honor someone earn {w["ceremonial_share"]:.0%} of the usual points.</p>
+<p>Each bill earns points once, for the furthest it got. Bills that name a place or honor someone earn {w["ceremonial_share"]:.0%} of the usual points. Software spots them by the wording of their titles, such as "to designate the clinic in ... as the ...", commemorative coins and Congressional Gold Medals, so an unusual title can be missed.</p>
 <table class="plain"><thead><tr><th scope="col">Points for each</th><th scope="col">Points</th></tr></thead><tbody>{weights}</tbody></table>
 <p>Members are then ranked by total points against others in the same chamber on the same side of the majority. The middle of that group is 1500, and about two thirds of members land between 1300 and 1700. Because each group is centered on 1500, neither party gains from being in power.</p>
 <p><strong>Showing up.</strong> This is the share of recorded floor votes a member took part in. The records do not say why a vote was missed, and illness, family leave and campaigning all look the same. The Speaker, who rarely votes by custom, and anyone with fewer than 50 votes on record are given their group's typical figure.</p>
-<p><strong>Committee roles.</strong> Chairs and the top minority members count the same. Only a member's most senior role earns points, and an ordinary seat earns none because nearly everyone has one. Leaders also find it easier to move their own bills, so they benefit twice. Roles are recorded from the first time this site ran, and are left out for earlier Congresses.</p>
+<p><strong>Committee roles.</strong> Chairs and the top minority members count the same, including on the Senate committees that call their top minority member the vice chairman. Only a member's most senior role earns points, and an ordinary seat earns none because nearly everyone has one. Leaders also find it easier to move their own bills, so they benefit twice. Someone who leaves office keeps the last roles recorded for them. Roles are recorded from the first time this site ran, and are left out for earlier Congresses.</p>
 <p><strong>Committee attendance is not included.</strong> Some committees post attendance sheets and many do not, so scoring it would penalize members for how their committee keeps records.</p>
 <p>The scale looks like a chess Elo rating, but members do not play matches, so it is a ranking within a group and not a true Elo. Do not compare a senator's score with a House member's, or treat small gaps as meaningful. A high score does not mean someone is a good representative.</p>
 <p>{left_out}Partial terms and non-voting delegates get no score.</p></section>
-<section><h2>Local impact</h2><p>Only projects a member personally asked for are listed under their name. Requested, included in a House bill, and funded are different things and are never added together. A shared project appears in full for each member who asked, so totals across members overlap. Funded projects are matched by last name and state, and skipped when two members could fit.</p></section>
+<section><h2>Local impact</h2><p>Only projects a member personally asked for are listed under their name. Requested, included in a House bill, and funded are different things and are never added together. A shared project appears in full for each member who asked, so totals across members overlap. Funded projects are matched by last name and state among members in office during the calendar year before the fiscal year, when requests are made. They are skipped when two members could fit.</p></section>
 <section><h2>What this cannot show</h2><p>Oversight, constituent help, negotiation, amendments, blocking bills, and whether a law was a good idea. A member who believes in fewer laws may have a low count on purpose. Someone who moved between chambers mid-Congress is listed under the later one.</p></section>
 <section><h2>Sources</h2><ul>
 <li><a href="https://www.govinfo.gov/bulkdata/BILLSTATUS">Bill status files</a>, U.S. Government Publishing Office and Library of Congress</li>
@@ -371,7 +375,7 @@ def path_bars(t):
     top = max(t[0], 1)
     labels = ["introduced", "got past committee", "passed a chamber", "became law", "more passed inside another law"]
     return "".join(f'<div class="step"><i style="width:{max(100 * v / top, 0.4):.2f}%"></i><span><b>{v:,}</b> {label}</span></div>'
-                   for v, label in zip(t, labels))
+                   for v, label in zip(t, labels) if v is not None)
 
 
 def publish(files, target):

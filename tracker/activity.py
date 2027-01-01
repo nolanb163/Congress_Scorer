@@ -1,7 +1,7 @@
 """Showing up: the share of recorded floor votes each member took part in."""
 import csv
 
-from .fetch import NotFound
+from .fetch import NotFound, has_columns
 
 MIN_VOTES = 50      # below this, a percentage says little
 
@@ -23,15 +23,16 @@ def load(fetcher, cfg, members, congresses, newest):
 def read(fetcher, cfg, members, n, newest):
     base, age = cfg["sources"]["votes"], 1 if n >= newest - 1 else 7
 
-    def rows(kind):
-        path = fetcher.file(f"{base}{kind}/HS{n}_{kind}.csv", "floor votes", max_age_days=age)
+    def rows(kind, *needed):
+        path = fetcher.file(f"{base}{kind}/HS{n}_{kind}.csv", "floor votes", max_age_days=age,
+                            check=has_columns("icpsr", *needed))
         with open(path, encoding="utf-8-sig", newline="") as f:
             yield from csv.DictReader(f)
 
     ids = {str(m["icpsr"]): pid for pid, m in members.items() if m["icpsr"]}
-    ids.update({r["icpsr"]: r["bioguide_id"] for r in rows("members") if r.get("bioguide_id") in members})
+    ids.update({r["icpsr"]: r["bioguide_id"] for r in rows("members", "bioguide_id") if r.get("bioguide_id") in members})
     held, cast = {}, {}
-    for r in rows("votes"):
+    for r in rows("votes", "cast_code"):
         pid, code = ids.get(r["icpsr"]), int(float(r["cast_code"]))
         if not pid or code == 0 or n not in members[pid]["served"]:     # 0: not a member that day
             continue
