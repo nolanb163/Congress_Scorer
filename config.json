@@ -7,6 +7,7 @@
   "majority_overrides": {},
   "score_points": {
     "introduced": 0.1,
+    "introduced_cap": 3,
     "past_committee": 1,
     "passed_chamber": 3,
     "became_law": 8,
