@@ -15,7 +15,7 @@ from tracker.fetch import Fetcher, NotFound
 from tracker.demo import bill_xml, build_demo
 
 # Fixed here, so changing the points in config.json cannot fail a test and stop the site updating.
-POINTS = {"introduced": 0.1, "past_committee": 1, "passed_chamber": 3, "became_law": 8, "inside_another_law": 8,
+POINTS = {"introduced": 0.1, "introduced_cap": 3, "past_committee": 1, "passed_chamber": 3, "became_law": 8, "inside_another_law": 8,
           "cosponsored_law": 0.05, "leads_committee": 2, "leads_subcommittee": 1, "missed_votes_percent": -0.1,
           "cross_party_bill": 0, "funded_project": 0, "ceremonial_share": 0.25}
 
@@ -97,6 +97,18 @@ class Rules(unittest.TestCase):
             law = make("HR", 1, 4, related)
             metrics.compute(people, {law["key"]: law})
             self.assertEqual(people["X000001"]["served"][119]["inside"], expected)
+
+    def test_introduced_points_stop_at_the_limit(self):
+        def points(only_introduced, passed=0):
+            person = {"id": "X000001", "served": {119: {"caucus": "D", "chamber": "House", "majority": True, "voting": True,
+                                                        "partial": False, "missed": None, "roles": None}}}
+            made = [make("HR", i + 1, 0) for i in range(only_introduced)] + [make("S", i + 1, 2) for i in range(passed)]
+            metrics.compute({"X000001": person}, {b["key"]: b for b in made}, {}, POINTS)
+            return person["served"][119]["points"]
+        self.assertAlmostEqual(points(10), 1)
+        self.assertAlmostEqual(points(30), 3)
+        self.assertAlmostEqual(points(600), 3)
+        self.assertAlmostEqual(points(600, passed=2), 9)        # bills that got further are not limited
 
     def test_missing_congress_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

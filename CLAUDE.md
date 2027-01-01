@@ -14,7 +14,7 @@ A nonpartisan website tracking how effective politicians are: bills written, bil
 
 ## Where things stand
 
-The code is complete, 21 tests pass, and a full update against the real sources worked on 1 January 2027 (640 members, 34,737 bills, about 7 minutes). Only the GAO funded projects failed, because GAO refused the download. There is a local git repository. Nothing is deployed, and the Docker build and GitHub workflow have never been run.
+The code is complete, 22 tests pass, and a full update against the real sources worked on 1 January 2027 (640 members, 34,737 bills, about 7 minutes). Only the GAO funded projects failed, because GAO refused the download. There is a local git repository. Nothing is deployed, and the Docker build and GitHub workflow have never been run.
 
 ## Do this first
 
@@ -69,6 +69,7 @@ Good spot checks: compare several members of both parties and chambers with thei
 
 ## The lawmaking score
 
+- Points for bills that were only introduced stop at 3 per Congress (`introduced_cap`, 30 bills). The owner chose this on 1 January 2027 after real data put a member with 606 bills and no laws at the top of the 118th House.
 - Each bill earns points once, for the furthest it got: introduced 0.1, past committee 1, passed a chamber 3, became law 8, enacted inside another law 8. Bills naming a place or honoring someone earn 25%, spotted by title pattern (`CEREMONIAL` in `bills.py`). Bills awarding a Medal of Honor to a named person are not caught; the owner has not been asked about those.
 - Cosponsoring a law: 0.05. Leading a full committee: 2. Leading a subcommittee: 1. Only the most senior role counts, and chairs and ranking members earn the same.
 - Each 1% of floor votes missed: -0.1. The Speaker, and anyone with fewer than 50 votes on record, gets the group's typical figure.

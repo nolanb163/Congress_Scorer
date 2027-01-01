@@ -66,7 +66,8 @@ PARTS = [("became_law", "bills that became law"), ("inside_another_law", "bills 
 def score(members, bills, projects, points, groups, min_bills):
     """An Elo-style number: 1500 is the middle of a member's own group, and 200 is one standard step.
 
-    Each bill earns points once, for the furthest it got. Leading a committee adds points and missing
+    Each bill earns points once, for the furthest it got. Points for bills that were only introduced
+    stop at a limit. Leading a committee adds points and missing
     floor votes takes them away. Members are then ranked only against others in
     the same chamber on the same side of the majority, so neither party gains from holding power.
     """
@@ -81,6 +82,8 @@ def score(members, bills, projects, points, groups, min_bills):
                         "passed_chamber" if b["stage"] >= PASSED else
                         "past_committee" if b["stage"] >= COMMITTEE else "introduced")
                 parts[kind] += points[kind] * (points["ceremonial_share"] if b["ceremonial"] else 1)
+            # Without a limit, introducing hundreds of bills outweighs passing any.
+            parts["introduced"] = min(parts["introduced"], points["introduced_cap"])
             parts["cosponsored_law"] = points["cosponsored_law"] * s["cosponsored_laws"]
             parts["cross_party_bill"] = points["cross_party_bill"] * s["crossparty"]
             leads = [r for r in s["roles"] or [] if r["role"] != "seat"]

@@ -303,6 +303,9 @@ class Site:
                           for k, label in PARTS if w[k])
         left_out = "" if w["funded_project"] else ("Local projects are left out because the records cover only some years, "
                                                    "and some members decline to request them on principle. ")
+        cap = ("" if not w["introduced"] else f"<p>Points for bills that were only introduced stop at {w['introduced_cap']:g} per Congress, "
+               f"which is {w['introduced_cap'] / w['introduced']:.0f} bills at the usual rate. Without that limit, introducing hundreds "
+               "of bills could outweigh passing any. Bills that got further are never limited.</p>")
         self.page("methodology.html", "How it works", f"""<h1>How it works</h1>
 <p class="lede">Every member is counted by the same rules, by software, from public records. The score adds one judgment call, how much each step is worth, so the weights are published here.</p>
 <section><h2>What counts as a bill</h2><p>House and Senate bills and joint resolutions, credited to the member who introduced them. Simple and concurrent resolutions cannot become law, so they are left out. Bills held in reserve for party leaders are left out too.</p></section>
@@ -315,6 +318,7 @@ class Site:
 <section id="score"><h2>The lawmaking score</h2>
 <p>Each bill earns points once, for the furthest it got. Bills that name a place or honor someone earn {w["ceremonial_share"]:.0%} of the usual points. Software spots them by the wording of their titles, such as "to designate the clinic in ... as the ...", commemorative coins and Congressional Gold Medals, so an unusual title can be missed.</p>
 <table class="plain"><thead><tr><th scope="col">Points for each</th><th scope="col">Points</th></tr></thead><tbody>{weights}</tbody></table>
+{cap}
 <p>Members are then ranked by total points against others in the same chamber on the same side of the majority. The middle of that group is 1500, and about two thirds of members land between 1300 and 1700. Because each group is centered on 1500, neither party gains from being in power.</p>
 <p><strong>Showing up.</strong> This is the share of recorded floor votes a member took part in. The records do not say why a vote was missed, and illness, family leave and campaigning all look the same. The Speaker, who rarely votes by custom, and anyone with fewer than 50 votes on record are given their group's typical figure.</p>
 <p><strong>Committee roles.</strong> Chairs and the top minority members count the same, including on the Senate committees that call their top minority member the vice chairman. Only a member's most senior role earns points, and an ordinary seat earns none because nearly everyone has one. Leaders also find it easier to move their own bills, so they benefit twice. Someone who leaves office keeps the last roles recorded for them. Roles are recorded from the first time this site ran, and are left out for earlier Congresses.</p>

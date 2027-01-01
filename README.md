@@ -49,7 +49,7 @@ Edit `config.json`:
 | `contact_email` | Adds a "Report an error" link |
 | `congresses_to_show` | How many two-year Congresses to cover. Data goes back to the 108th (2003) |
 | `update_hour_utc` | Daily update hour for Docker |
-| `score_points` | How much each step adds to the score. The "How it works" page updates to match |
+| `score_points` | How much each step adds to the score. `introduced_cap` is the most points a member can get for bills that were only introduced. The "How it works" page updates to match |
 | `majority_overrides` | Only for an evenly split chamber, such as `{"120": {"Senate": "Democrat"}}` |
 
 ## What happens when something breaks
