@@ -1,0 +1,24 @@
+services:
+  updater:
+    build: .
+    restart: unless-stopped
+    environment:
+      BASE_URL: ${BASE_URL:-}
+    volumes:
+      - data:/app/data
+      - site:/app/site
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      # A real domain here (for example billbybill.org) switches on HTTPS automatically.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - site:/srv:ro
+      - certificates:/data
+volumes:
+  data:
+  site:
+  certificates:

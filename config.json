@@ -1,0 +1,31 @@
+{
+  "site_name": "Bill by Bill",
+  "base_url": "",
+  "contact_email": "",
+  "congresses_to_show": 2,
+  "update_hour_utc": 10,
+  "majority_overrides": {},
+  "score_points": {
+    "introduced": 0.1,
+    "past_committee": 1,
+    "passed_chamber": 3,
+    "became_law": 8,
+    "inside_another_law": 8,
+    "cosponsored_law": 0.05,
+    "leads_committee": 2,
+    "leads_subcommittee": 1,
+    "missed_votes_percent": -0.1,
+    "cross_party_bill": 0,
+    "funded_project": 0,
+    "ceremonial_share": 0.25
+  },
+  "sources": {
+    "bills": "https://www.govinfo.gov/bulkdata/BILLSTATUS/{congress}/{type}/BILLSTATUS-{congress}-{type}.zip",
+    "legislators": "https://unitedstates.github.io/congress-legislators/",
+    "votes": "https://voteview.com/static/data/out/",
+    "spending": "https://api.usaspending.gov/api/v2/search/spending_by_geography/",
+    "project_requests": "https://popvox.com/api/explorer/appropriations/v1/records",
+    "funded_projects_page": "https://www.gao.gov/tracking-funds",
+    "funded_projects_file": "https://www.gao.gov/assets/2026-07/GAO_Tracking_the_Funds_data_2022-2024_GAO-26-107944.zip"
+  }
+}
